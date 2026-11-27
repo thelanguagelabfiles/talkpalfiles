@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TalkPal – Practice English out loud</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef3f1;--surface:#fff;--ink:#12302c;--muted:#5d7571;--line:#d3dfdb;--accent:#0e5c55;--accent-ink:#fff;--sun:#f4b72f;--danger:#b3261e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1f1d;--surface:#14302c;--ink:#e8f1ee;--muted:#93aea9;--line:#24433e;--accent:#f4b72f;--accent-ink:#12302c;--sun:#f4b72f;--danger:#ff8a80;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;min-height:100vh}
+h1,h2,.logo{font-family:'Bricolage Grotesque',Figtree,sans-serif;letter-spacing:-.02em}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 20px}
+.logo{font-weight:800;font-size:22px}
+.online{font-size:14px;color:var(--muted)}
+.online i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#2fbf71;margin-right:6px}
+main{max-width:880px;margin:0 auto;padding:12px 20px 40px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:24px}
+.hidden{display:none!important}
+h1{font-size:clamp(34px,6vw,56px);line-height:1.05;margin:8px 0 12px;font-weight:800}
+.lead{color:var(--muted);max-width:52ch;margin:0 0 24px}
+label{display:block;font-weight:600;margin:16px 0 6px}
+select,input[type=text]{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin-top:18px}
+.check input{margin-top:5px}
+button{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:10px 16px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);padding:14px 28px;font-size:18px;margin-top:22px}
+button.danger{color:var(--danger)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.call{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:720px){.call{grid-template-columns:1fr}}
+.status{text-align:center;padding:28px 12px}
+.status h2{margin:0 0 6px;font-size:26px}
+.status p{margin:0;color:var(--muted)}
+.pulse{width:84px;height:84px;border-radius:50%;margin:0 auto 16px;background:var(--sun);display:grid;place-items:center;font-size:34px}
+.live .pulse{animation:pulse 1.8s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(244,183,47,.6)}100%{box-shadow:0 0 0 28px rgba(244,183,47,0)}}
+@media(prefers-reduced-motion:reduce){.live .pulse{animation:none}}
+.controls{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px}
+.topic{background:var(--bg);border-left:4px solid var(--sun);padding:12px 14px;border-radius:8px;margin-top:16px;font-weight:600}
+.chat{display:flex;flex-direction:column;height:360px}
+.msgs{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:4px 2px}
+.msg{max-width:85%;padding:8px 12px;border-radius:12px;background:var(--bg);align-self:flex-start;overflow-wrap:anywhere}
+.msg.me{align-self:flex-end;background:var(--accent);color:var(--accent-ink)}
+.sys{align-self:center;color:var(--muted);font-size:13px}
+.chat form{display:flex;gap:8px;margin-top:8px}
+.chat form input{flex:1}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);padding:22px;max-width:380px;width:92%}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+.row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.rules{font-size:14px;color:var(--muted);margin-top:20px}
+.err{color:var(--danger);margin-top:12px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">TalkPal</div>
+  <div class="online"><i></i><span id="online">–</span> online</div>
+</header>
+<main>
+  <!-- Start screen -->
+  <section id="home" class="panel">
+    <h1>Practice English out loud, with a real person.</h1>
+    <p class="lead">Press start and we'll connect you with another learner by voice. Talk for as long as you like, then move on to the next person.</p>
+    <label for="level">Your English level</label>
+    <select id="level">
+      <option value="beginner">Beginner</option>
+      <option value="intermediate" selected>Intermediate</option>
+      <option value="advanced">Advanced</option>
+      <option value="any">Any level – match me with anyone</option>
+    </select>
+    <label class="check"><input type="checkbox" id="agree"><span>I am 18 or older, and I will be respectful. I understand that conversations are with strangers and that I can report or block anyone.</span></label>
+    <button class="primary" id="start" disabled>Start talking</button>
+    <p class="err hidden" id="homeErr"></p>
+    <p class="rules">Your microphone is used only during a call. Audio goes directly between you and your partner and is never recorded. Never share personal details such as your address, bank information or passwords.</p>
+  </section>
+
+  <!-- Call screen -->
+  <section id="callView" class="hidden">
+    <div class="call">
+      <div class="panel">
+        <div class="status" id="status">
+          <div class="pulse" id="pulse" aria-hidden="true">🎧</div>
+          <h2 id="statusTitle">Looking for a partner…</h2>
+          <p id="statusSub">This usually takes a few seconds.</p>
+        </div>
+        <div class="topic hidden" id="topicBox"><span id="topicText"></span></div>
+        <div class="controls" id="controls">
+          <button id="muteMe" aria-pressed="false">Mute my mic</button>
+          <button id="mutePeer" aria-pressed="false">Mute partner</button>
+          <button id="newTopic">New topic</button>
+        </div>
+        <div class="controls">
+          <button id="next" class="primary" style="margin-top:0">Next person</button>
+          <button id="report" class="danger">Report</button>
+          <button id="block" class="danger">Block</button>
+          <button id="stop">End</button>
+        </div>
+      </div>
+      <div class="panel chat">
+        <div class="msgs" id="msgs" aria-live="polite"></div>
+        <form id="chatForm">
+          <input type="text" id="chatInput" placeholder="Type a message…" maxlength="500" autocomplete="off" aria-label="Message" disabled>
+          <button disabled id="sendBtn">Send</button>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+<audio id="remoteAudio" autoplay></audio>
+
+<dialog id="reportDlg">
+  <form method="dialog" id="reportForm">
+    <h2 style="margin-top:0">Report this person</h2>
+    <label for="reason">What happened?</label>
+    <select id="reason">
+      <option>Rude or abusive language</option>
+      <option>Sexual or inappropriate content</option>
+      <option>Harassment or threats</option>
+      <option>Spam or advertising</option>
+      <option>Seems under 18</option>
+      <option>Other</option>
+    </select>
+    <div class="row"><button value="cancel">Cancel</button><button value="ok" class="primary" style="margin:0;padding:10px 18px;font-size:16px">Report and skip</button></div>
+  </form>
+</dialog>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const TOPICS = [
+  "What did you do last weekend?","Describe your hometown to someone who's never been there.",
+  "What's your favorite food, and how is it made?","If you could travel anywhere tomorrow, where would you go?",
+  "Tell me about your job or studies.","What's a skill you'd love to learn?",
+  "Describe your perfect day.","What is the best movie or show you've seen recently?",
+  "What's a tradition from your country that you love?","Would you rather live in the city or the countryside? Why?",
+  "Talk about a person who has inspired you.","What do you do to relax after a hard day?",
+  "What technology could you not live without?","Describe your morning routine.",
+  "What's the best advice you've ever received?","What are your goals for the next five years?"
+];
+const $ = (id) => document.getElementById(id);
+const uid = localStorage.getItem('tp_uid') || (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
+localStorage.setItem('tp_uid', uid);
+const getBlocked = () => { try { return JSON.parse(localStorage.getItem('tp_blocked') || '[]'); } catch { return []; } };
+
+const socket = io();
+let pc, localStream, partnerUid = null, state = 'idle', iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
+let pendingCandidates = [];
+
+fetch('/ice').then(r => r.json()).then(d => iceServers = d.iceServers).catch(() => {});
+socket.on('online', n => $('online').textContent = n);
+
+$('agree').onchange = e => $('start').disabled = !e.target.checked;
+
+function setStatus(title, sub, live) {
+  $('statusTitle').textContent = title; $('statusSub').textContent = sub;
+  $('status').classList.toggle('live', !!live);
+}
+function sys(text) { addMsg(text, 'sys'); }
+function addMsg(text, cls) {
+  const d = document.createElement('div'); d.className = 'msg ' + (cls || ''); d.textContent = text;
+  $('msgs').appendChild(d); $('msgs').scrollTop = 1e9;
+}
+function setConnectedUI(on) {
+  ['chatInput', 'sendBtn', 'mutePeer', 'newTopic', 'report', 'block'].forEach(id => $(id).disabled = !on);
+  $('topicBox').classList.toggle('hidden', !on);
+}
+function closePeer() {
+  if (pc) { pc.ontrack = pc.onicecandidate = pc.onconnectionstatechange = null; pc.close(); pc = null; }
+  $('remoteAudio').srcObject = null; pendingCandidates = [];
+}
+
+async function start() {
+  $('homeErr').classList.add('hidden');
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch {
+    $('homeErr').textContent = 'We could not access your microphone. Allow microphone access in your browser settings and try again.';
+    $('homeErr').classList.remove('hidden'); return;
+  }
+  $('home').classList.add('hidden'); $('callView').classList.remove('hidden');
+  $('muteMe').setAttribute('aria-pressed', 'false'); $('muteMe').textContent = 'Mute my mic';
+  search();
+}
+function search() {
+  closePeer(); partnerUid = null; state = 'searching';
+  $('msgs').innerHTML = ''; setConnectedUI(false);
+  setStatus('Looking for a partner…', 'This usually takes a few seconds.', false);
+  socket.emit('join', { uid, level: $('level').value, blocked: getBlocked() });
+}
+
+function createPeer(initiator) {
+  pc = new RTCPeerConnection({ iceServers });
+  localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+  pc.ontrack = e => { $('remoteAudio').srcObject = e.streams[0]; };
+  pc.onicecandidate = e => e.candidate && socket.emit('signal', { candidate: e.candidate });
+  pc.onconnectionstatechange = () => {
+    if (pc?.connectionState === 'connected') setStatus('You’re connected', 'Say hello and start talking.', true);
+    if (pc?.connectionState === 'failed') setStatus('Connection problem', 'Press Next person to try someone else.', false);
+  };
+  if (initiator) pc.createOffer().then(o => pc.setLocalDescription(o)).then(() => socket.emit('signal', { description: pc.localDescription }));
+}
+
+socket.on('waiting', () => {});
+socket.on('banned', () => { setStatus('Temporarily paused', 'Your account was reported several times. Please try again in an hour.', false); });
+socket.on('matched', ({ initiator, partnerUid: p }) => {
+  partnerUid = p; state = 'connected';
+  setConnectedUI(true); $('mutePeer').setAttribute('aria-pressed', 'false'); $('mutePeer').textContent = 'Mute partner'; $('remoteAudio').muted = false;
+  setStatus('Connecting…', 'Setting up the audio.', false);
+  sys('You are connected. Be kind and have fun!');
+  showTopic(TOPICS[Math.floor(Math.random() * TOPICS.length)], false);
+  createPeer(initiator);
+  if (localStream.getAudioTracks()[0] && !localStream.getAudioTracks()[0].enabled) socket.emit('peer-muted', true);
+});
+socket.on('signal', async ({ description, candidate }) => {
+  if (!pc) return;
+  try {
+    if (description) {
+      await pc.setRemoteDescription(description);
+      if (description.type === 'offer') {
+        await pc.setLocalDescription(await pc.createAnswer());
+        socket.emit('signal', { description: pc.localDescription });
+      }
+      pendingCandidates.forEach(c => pc.addIceCandidate(c)); pendingCandidates = [];
+    } else if (candidate) {
+      pc.remoteDescription ? await pc.addIceCandidate(candidate) : pendingCandidates.push(candidate);
+    }
+  } catch (e) { console.warn(e); }
+});
+socket.on('partner-left', () => {
+  closePeer(); setConnectedUI(false); state = 'ended';
+  setStatus('Your partner left', 'Press Next person to meet someone new.', false);
+  sys('Your partner has left the chat.');
+});
+socket.on('peer-muted', m => sys(m ? 'Your partner muted their microphone.' : 'Your partner unmuted their microphone.'));
+socket.on('chat', t => addMsg(t, ''));
+socket.on('topic', t => showTopic(t, true));
+
+function showTopic(t, fromPeer) { $('topicText').textContent = '💬 ' + t; if (fromPeer) sys('Your partner picked a new topic.'); }
+
+$('start').onclick = start;
+$('next').onclick = () => { socket.emit('leave'); search(); };
+$('stop').onclick = () => {
+  socket.emit('leave'); closePeer(); localStream?.getTracks().forEach(t => t.stop());
+  $('callView').classList.add('hidden'); $('home').classList.remove('hidden'); state = 'idle';
+};
+$('muteMe').onclick = () => {
+  const t = localStream.getAudioTracks()[0]; t.enabled = !t.enabled;
+  $('muteMe').setAttribute('aria-pressed', String(!t.enabled));
+  $('muteMe').textContent = t.enabled ? 'Mute my mic' : 'Unmute my mic';
+  socket.emit('peer-muted', !t.enabled);
+};
+$('mutePeer').onclick = () => {
+  const a = $('remoteAudio'); a.muted = !a.muted;
+  $('mutePeer').setAttribute('aria-pressed', String(a.muted));
+  $('mutePeer').textContent = a.muted ? 'Unmute partner' : 'Mute partner';
+};
+$('newTopic').onclick = () => {
+  const t = TOPICS[Math.floor(Math.random() * TOPICS.length)];
+  showTopic(t, false); socket.emit('topic', t);
+};
+$('block').onclick = () => {
+  if (!partnerUid || !confirm('Block this person? You will never be matched with them again.')) return;
+  const b = getBlocked(); if (!b.includes(partnerUid)) b.push(partnerUid);
+  localStorage.setItem('tp_blocked', JSON.stringify(b));
+  socket.emit('leave'); search();
+};
+$('report').onclick = () => $('reportDlg').showModal();
+$('reportForm').addEventListener('close', () => {
+  if ($('reportDlg').returnValue !== 'ok' || !partnerUid) return;
+  socket.emit('report', { reason: $('reason').value, partnerUid });
+  const b = getBlocked(); if (!b.includes(partnerUid)) b.push(partnerUid);
+  localStorage.setItem('tp_blocked', JSON.stringify(b));
+  socket.emit('leave'); search();
+});
+$('chatForm').onsubmit = e => {
+  e.preventDefault();
+  const v = $('chatInput').value.trim(); if (!v || state !== 'connected') return;
+  socket.emit('chat', v); addMsg(v, 'me'); $('chatInput').value = '';
+};
+</script>
+</body>
+</html>
