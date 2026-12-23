@@ -55,6 +55,8 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
 .rules{font-size:14px;color:var(--muted);margin-top:20px}
 .err{color:var(--danger);margin-top:12px}
+footer{text-align:center;padding:0 20px 32px;font-size:14px;color:var(--muted)}
+footer a{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -74,7 +76,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
       <option value="advanced">Advanced</option>
       <option value="any">Any level – match me with anyone</option>
     </select>
-    <label class="check"><input type="checkbox" id="agree"><span>I am 18 or older, and I will be respectful. I understand that conversations are with strangers and that I can report or block anyone.</span></label>
+    <label class="check"><input type="checkbox" id="agree"><span>I am 18 or older, and I will be respectful. I understand that conversations are with strangers and that I can report or block anyone. I accept the <a href="/terms.html" target="_blank">Terms of Use</a> and <a href="/privacy.html" target="_blank">Privacy Policy</a>.</span></label>
     <button class="primary" id="start" disabled>Start talking</button>
     <p class="err hidden" id="homeErr"></p>
     <p class="rules">Your microphone is used only during a call. Audio goes directly between you and your partner and is never recorded. Never share personal details such as your address, bank information or passwords.</p>
@@ -112,6 +114,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
     </div>
   </section>
 </main>
+<footer><a href="/terms.html">Terms of Use</a> &nbsp;|&nbsp; <a href="/privacy.html">Privacy Policy</a></footer>
 <audio id="remoteAudio" autoplay></audio>
 
 <dialog id="reportDlg">
