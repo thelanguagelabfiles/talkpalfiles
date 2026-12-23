@@ -55,6 +55,10 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
 .rules{font-size:14px;color:var(--muted);margin-top:20px}
 .err{color:var(--danger);margin-top:12px}
+.fav{display:flex;gap:8px;align-items:center;margin:6px 0}.fav span{flex:1}
+.tip{margin-left:8px;padding:2px 8px;font-size:12px}
+#stars{display:flex;gap:6px}
+#timer{font-variant-numeric:tabular-nums}
 footer{text-align:center;padding:0 20px 32px;font-size:14px;color:var(--muted)}
 footer a{color:var(--muted)}
 </style>
@@ -76,9 +80,16 @@ footer a{color:var(--muted)}
       <option value="advanced">Advanced</option>
       <option value="any">Any level – match me with anyone</option>
     </select>
+    <label for="goal">What do you want to practise?</label>
+    <select id="goal"><option value="casual">Casual conversation</option><option value="ielts">IELTS speaking</option><option value="business">Business English</option><option value="any">Anything</option></select>
+    <label for="len">Suggested session length</label>
+    <select id="len"><option value="0">No limit</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option></select>
+    <label for="nick">Nickname (optional)</label>
+    <input type="text" id="nick" maxlength="20" placeholder="e.g. Rahim">
     <label class="check"><input type="checkbox" id="agree"><span>I am 18 or older, and I will be respectful. I understand that conversations are with strangers and that I can report or block anyone. I accept the <a href="/terms.html" target="_blank">Terms of Use</a> and <a href="/privacy.html" target="_blank">Privacy Policy</a>.</span></label>
     <button class="primary" id="start" disabled>Start talking</button>
     <p class="err hidden" id="homeErr"></p>
+    <div id="favBox" class="hidden"><label>Your favourite partners</label><div id="favList"></div></div>
     <p class="rules">Your microphone is used only during a call. Audio goes directly between you and your partner and is never recorded. Never share personal details such as your address, bank information or passwords.</p>
   </section>
 
@@ -90,6 +101,7 @@ footer a{color:var(--muted)}
           <div class="pulse" id="pulse" aria-hidden="true">🎧</div>
           <h2 id="statusTitle">Looking for a partner…</h2>
           <p id="statusSub">This usually takes a few seconds.</p>
+          <p id="timer"></p>
         </div>
         <div class="topic hidden" id="topicBox"><span id="topicText"></span></div>
         <div class="controls" id="controls">
@@ -133,9 +145,23 @@ footer a{color:var(--muted)}
   </form>
 </dialog>
 
+<dialog id="sumDlg">
+  <h2 style="margin-top:0">Call summary</h2>
+  <p id="sumText"></p>
+  <label>How was <span id="sumName"></span>?</label>
+  <div id="stars"><button type="button" data-v="1" aria-label="1 star">★</button><button type="button" data-v="2" aria-label="2 stars">★</button><button type="button" data-v="3" aria-label="3 stars">★</button><button type="button" data-v="4" aria-label="4 stars">★</button><button type="button" data-v="5" aria-label="5 stars">★</button></div>
+  <p><button type="button" id="favBtn"></button></p>
+  <div class="row"><button type="button" id="sumDone">Done</button><button type="button" id="sumNext" class="primary" style="margin:0;padding:10px 18px;font-size:16px">Find next person</button></div>
+</dialog>
+<dialog id="invDlg">
+  <h2 style="margin-top:0">Practice invitation</h2>
+  <p id="invText"></p>
+  <div class="row"><button type="button" id="invNo">Not now</button><button type="button" id="invYes" class="primary" style="margin:0;padding:10px 18px;font-size:16px">Answer</button></div>
+</dialog>
+
 <script src="/socket.io/socket.io.js"></script>
 <script>
-const TOPICS = [
+const CASUAL = [
   "What did you do last weekend?","Describe your hometown to someone who's never been there.",
   "What's your favorite food, and how is it made?","If you could travel anywhere tomorrow, where would you go?",
   "Tell me about your job or studies.","What's a skill you'd love to learn?",
@@ -145,6 +171,10 @@ const TOPICS = [
   "What technology could you not live without?","Describe your morning routine.",
   "What's the best advice you've ever received?","What are your goals for the next five years?"
 ];
+const TOPICS_BY = { casual: CASUAL,
+  ielts: ["Describe a book you enjoyed reading. Say what it was about and why you liked it.","Describe a place you would like to visit. Say where it is and what you would do there.","Describe a person who has influenced you. Say who they are and how.","Describe a time you helped someone. Say what happened and how you felt.","Do you prefer studying alone or in a group? Why?","How has technology changed education in your country?","Describe a memorable meal. Say where, with whom, and why it was special.","Talk about a hobby you enjoy. Say how you started and why you continue."],
+  business: ["Introduce yourself and your work as you would in a meeting.","Describe a challenge at work and how you solved it.","How would you politely disagree with a colleague's idea?","Practise a job interview: what are your strengths and weaknesses?","Explain your company's product or service to a new customer.","What makes a good team leader?","Describe how you would run a short project update meeting.","Do you prefer working from home or the office? Why?"] };
+let goal = 'casual';
 const $ = (id) => document.getElementById(id);
 const uid = localStorage.getItem('tp_uid') || (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
 localStorage.setItem('tp_uid', uid);
@@ -152,9 +182,9 @@ const getBlocked = () => { try { return JSON.parse(localStorage.getItem('tp_bloc
 
 const socket = io();
 let pc, localStream, partnerUid = null, state = 'idle', iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
-let pendingCandidates = [];
+let pendingCandidates = [], feedbackOn = false, stats = { sent: 0, got: 0, tips: 0 }, t0 = 0, timerId = null, partnerName = 'Your partner', limitHit = false;
 
-fetch('/ice').then(r => r.json()).then(d => iceServers = d.iceServers).catch(() => {});
+fetch('/ice').then(r => r.json()).then(d => { iceServers = d.iceServers; feedbackOn = !!d.feedback; }).catch(() => {});
 socket.on('online', n => $('online').textContent = n);
 
 $('agree').onchange = e => $('start').disabled = !e.target.checked;
@@ -166,6 +196,18 @@ function setStatus(title, sub, live) {
 function sys(text) { addMsg(text, 'sys'); }
 function addMsg(text, cls) {
   const d = document.createElement('div'); d.className = 'msg ' + (cls || ''); d.textContent = text;
+  if (cls === 'me' && feedbackOn) {
+    const b = document.createElement('button'); b.className = 'tip'; b.textContent = '💡 Tip';
+    b.onclick = async () => {
+      b.disabled = true; b.textContent = '…';
+      try {
+        const r = await fetch('/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid, text }) });
+        const j = await r.json(); stats.tips += j.tip ? 1 : 0; addMsg(j.tip || j.error, 'sys');
+      } catch { addMsg('Could not get a tip. Please try again.', 'sys'); }
+      b.remove();
+    };
+    d.appendChild(b);
+  }
   $('msgs').appendChild(d); $('msgs').scrollTop = 1e9;
 }
 function setConnectedUI(on) {
@@ -177,7 +219,7 @@ function closePeer() {
   $('remoteAudio').srcObject = null; pendingCandidates = [];
 }
 
-async function start() {
+async function start(after) {
   $('homeErr').classList.add('hidden');
   try {
     localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -187,13 +229,13 @@ async function start() {
   }
   $('home').classList.add('hidden'); $('callView').classList.remove('hidden');
   $('muteMe').setAttribute('aria-pressed', 'false'); $('muteMe').textContent = 'Mute my mic';
-  search();
+  (after || search)();
 }
 function search() {
-  closePeer(); partnerUid = null; state = 'searching';
+  closePeer(); stopTimer(); t0 = 0; partnerUid = null; state = 'searching';
   $('msgs').innerHTML = ''; setConnectedUI(false);
   setStatus('Looking for a partner…', 'This usually takes a few seconds.', false);
-  socket.emit('join', { uid, level: $('level').value, blocked: getBlocked() });
+  socket.emit('join', { uid, level: $('level').value, goal: $('goal').value, name: myName(), blocked: getBlocked() });
 }
 
 function createPeer(initiator) {
@@ -210,12 +252,13 @@ function createPeer(initiator) {
 
 socket.on('waiting', () => {});
 socket.on('banned', () => { setStatus('Temporarily paused', 'Your account was reported several times. Please try again in an hour.', false); });
-socket.on('matched', ({ initiator, partnerUid: p }) => {
-  partnerUid = p; state = 'connected';
+socket.on('matched', ({ initiator, partnerUid: p, goal: g, name }) => {
+  partnerUid = p; state = 'connected'; partnerName = name || 'Your partner'; goal = g || 'casual';
+  stats = { sent: 0, got: 0, tips: 0 }; t0 = Date.now(); startTimer();
   setConnectedUI(true); $('mutePeer').setAttribute('aria-pressed', 'false'); $('mutePeer').textContent = 'Mute partner'; $('remoteAudio').muted = false;
   setStatus('Connecting…', 'Setting up the audio.', false);
   sys('You are connected. Be kind and have fun!');
-  showTopic(TOPICS[Math.floor(Math.random() * TOPICS.length)], false);
+  showTopic(pickTopic(), false);
   createPeer(initiator);
   if (localStream.getAudioTracks()[0] && !localStream.getAudioTracks()[0].enabled) socket.emit('peer-muted', true);
 });
@@ -235,21 +278,94 @@ socket.on('signal', async ({ description, candidate }) => {
   } catch (e) { console.warn(e); }
 });
 socket.on('partner-left', () => {
-  closePeer(); setConnectedUI(false); state = 'ended';
+  closePeer(); stopTimer(); setConnectedUI(false); state = 'ended'; showSummary();
   setStatus('Your partner left', 'Press Next person to meet someone new.', false);
   sys('Your partner has left the chat.');
 });
 socket.on('peer-muted', m => sys(m ? 'Your partner muted their microphone.' : 'Your partner unmuted their microphone.'));
-socket.on('chat', t => addMsg(t, ''));
+socket.on('chat', t => { stats.got++; addMsg(t, ''); });
 socket.on('topic', t => showTopic(t, true));
 
 function showTopic(t, fromPeer) { $('topicText').textContent = '💬 ' + t; if (fromPeer) sys('Your partner picked a new topic.'); }
 
-$('start').onclick = start;
-$('next').onclick = () => { socket.emit('leave'); search(); };
+function pickTopic() { const l = TOPICS_BY[goal] || CASUAL; return l[Math.floor(Math.random() * l.length)]; }
+const fmt = ms => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+function startTimer() {
+  stopTimer(); limitHit = false;
+  timerId = setInterval(() => {
+    const e = Date.now() - t0; $('timer').textContent = 'Time: ' + fmt(e);
+    const lim = +$('len').value;
+    if (lim && !limitHit && e >= lim * 60000) { limitHit = true; sys('Your ' + lim + ' minutes are up. Keep talking, or press Next person.'); }
+  }, 1000);
+}
+function stopTimer() { clearInterval(timerId); $('timer').textContent = ''; }
+function goHome() { $('callView').classList.add('hidden'); $('home').classList.remove('hidden'); state = 'idle'; loadFavs(); }
+
+// Summary, rating, favourites
+let sumUid = null, sumName = '', stars = 0;
+const getFavs = () => { try { return JSON.parse(localStorage.getItem('tp_favs') || '[]'); } catch { return []; } };
+const setFavs = f => localStorage.setItem('tp_favs', JSON.stringify(f));
+function showSummary() {
+  if (!t0) return;
+  const dur = Date.now() - t0; t0 = 0;
+  sumUid = partnerUid; sumName = partnerName; stars = 0;
+  $('sumName').textContent = sumName;
+  $('sumText').textContent = 'You spoke for ' + fmt(dur) + '. You sent ' + stats.sent + ' message(s) and received ' + stats.got + '.' + (stats.tips ? ' You checked ' + stats.tips + ' sentence(s) for tips.' : '');
+  paintStars(); paintFav(); $('sumDlg').showModal();
+}
+function paintStars() { document.querySelectorAll('#stars button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v <= stars))); }
+function paintFav() { const is = getFavs().some(f => f.uid === sumUid); $('favBtn').textContent = is ? '★ In your favourites' : '☆ Add to favourites'; $('favBtn').disabled = is; }
+document.querySelectorAll('#stars button').forEach(b => b.onclick = () => { stars = +b.dataset.v; paintStars(); });
+$('favBtn').onclick = () => { setFavs([...getFavs(), { uid: sumUid, name: sumName }]); paintFav(); };
+function closeSummary() { if (stars) socket.emit('rate', { partnerUid: sumUid, stars }); $('sumDlg').close(); }
+$('sumDone').onclick = () => { closeSummary(); localStream?.getTracks().forEach(t => t.stop()); goHome(); };
+$('sumNext').onclick = () => { closeSummary(); if (!localStream || localStream.getTracks().some(t => t.readyState === 'ended')) start(); else search(); };
+
+function loadFavs() {
+  const f = getFavs(); $('favBox').classList.toggle('hidden', !f.length);
+  if (!f.length) return;
+  renderFavs(f, []);
+  socket.emit('who', f.map(x => x.uid), (on = []) => renderFavs(f, on));
+}
+function renderFavs(f, on) {
+  const box = $('favList'); box.innerHTML = '';
+  f.forEach(x => {
+    const r = document.createElement('div'); r.className = 'fav';
+    const n = document.createElement('span'); n.textContent = (on.includes(x.uid) ? '🟢 ' : '⚪ ') + x.name;
+    const c = document.createElement('button'); c.textContent = 'Call'; c.disabled = !on.includes(x.uid); c.onclick = () => callFav(x);
+    const d = document.createElement('button'); d.textContent = 'Remove'; d.onclick = () => { setFavs(getFavs().filter(y => y.uid !== x.uid)); loadFavs(); };
+    r.append(n, c, d); box.appendChild(r);
+  });
+}
+function callFav(f) {
+  if (!$('agree').checked) { $('homeErr').textContent = 'Please tick the box to confirm you are 18+ and accept the terms.'; $('homeErr').classList.remove('hidden'); return; }
+  start(() => {
+    state = 'searching'; closePeer(); stopTimer(); t0 = 0; setConnectedUI(false); $('msgs').innerHTML = '';
+    setStatus('Calling ' + f.name + '…', 'Waiting for them to answer.', false);
+    socket.emit('invite', { toUid: f.uid, name: myName(), goal: $('goal').value });
+  });
+}
+let inv = null;
+socket.on('invited', d => { inv = d; $('invText').textContent = (d.name || 'A favourite partner') + ' would like to practise with you now.'; if (!$('invDlg').open) $('invDlg').showModal(); });
+$('invNo').onclick = () => { socket.emit('decline-invite', { fromUid: inv.fromUid }); $('invDlg').close(); };
+$('invYes').onclick = () => {
+  $('invDlg').close(); const i = inv;
+  start(() => { state = 'searching'; closePeer(); setConnectedUI(false); $('msgs').innerHTML = ''; setStatus('Connecting…', 'Setting up the call.', false); socket.emit('accept-invite', { fromUid: i.fromUid, name: myName(), goal: $('goal').value }); });
+};
+socket.on('invite-failed', () => { state = 'ended'; setStatus('Not available', 'That person could not take the call. Press Next person to meet someone new.', false); });
+
+const myName = () => { const n = $('nick').value.trim().slice(0, 20); localStorage.setItem('tp_nick', n); return n; };
+$('nick').value = localStorage.getItem('tp_nick') || '';
+if (localStorage.getItem('tp_agreed')) { $('agree').checked = true; $('start').disabled = false; }
+socket.on('connect', () => { socket.emit('hello', { uid, name: myName(), blocked: getBlocked() }); loadFavs(); });
+setInterval(() => { if (!$('home').classList.contains('hidden')) loadFavs(); }, 20000);
+
+$('start').onclick = () => { localStorage.setItem('tp_agreed', '1'); start(); };
+$('next').onclick = () => { socket.emit('leave'); if (t0 && state === 'connected') { closePeer(); stopTimer(); showSummary(); } else search(); };
 $('stop').onclick = () => {
-  socket.emit('leave'); closePeer(); localStream?.getTracks().forEach(t => t.stop());
-  $('callView').classList.add('hidden'); $('home').classList.remove('hidden'); state = 'idle';
+  const was = t0 && state === 'connected';
+  socket.emit('leave'); closePeer(); stopTimer(); localStream?.getTracks().forEach(t => t.stop());
+  goHome(); if (was) showSummary();
 };
 $('muteMe').onclick = () => {
   const t = localStream.getAudioTracks()[0]; t.enabled = !t.enabled;
@@ -263,7 +379,7 @@ $('mutePeer').onclick = () => {
   $('mutePeer').textContent = a.muted ? 'Unmute partner' : 'Mute partner';
 };
 $('newTopic').onclick = () => {
-  const t = TOPICS[Math.floor(Math.random() * TOPICS.length)];
+  const t = pickTopic();
   showTopic(t, false); socket.emit('topic', t);
 };
 $('block').onclick = () => {
@@ -283,7 +399,7 @@ $('reportForm').addEventListener('close', () => {
 $('chatForm').onsubmit = e => {
   e.preventDefault();
   const v = $('chatInput').value.trim(); if (!v || state !== 'connected') return;
-  socket.emit('chat', v); addMsg(v, 'me'); $('chatInput').value = '';
+  socket.emit('chat', v); stats.sent++; addMsg(v, 'me'); $('chatInput').value = '';
 };
 </script>
 </body>
